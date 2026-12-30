@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ghi chép trực tiếp</title>
+<style>
+  body{font-family:system-ui,sans-serif;margin:0;background:#f4f5f7;color:#111}
+  header{padding:12px 16px;background:#1a56db;color:#fff;font-weight:600}
+  .bar{display:flex;gap:8px;flex-wrap:wrap;padding:12px 16px}
+  button{padding:12px 16px;border:0;border-radius:8px;font-size:16px;cursor:pointer;background:#fff;box-shadow:0 1px 3px #0003}
+  #bat{background:#16a34a;color:#fff}
+  #bat.dang{background:#dc2626}
+  #trang{padding:0 16px 16px;font-size:20px;line-height:1.6;min-height:50vh;white-space:pre-wrap}
+  .tam{color:#888}
+  .gio{color:#1a56db;font-size:14px;margin-right:6px}
+  #tt{padding:0 16px;font-size:14px;color:#555}
+</style>
+</head>
+<body>
+<header>Ghi chép lời lãnh đạo (Tiếng Việt)</header>
+<div class="bar">
+  <button id="bat">🎤 Bắt đầu</button>
+  <button id="chep">Sao chép</button>
+  <button id="tai">Tải .txt</button>
+  <button id="xoa">Xóa</button>
+</div>
+<div id="tt">Dùng Chrome/Edge. Lần đầu hãy bấm "Cho phép" micro.</div>
+<div id="trang"></div>
+
+<script>
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+const bat = document.getElementById('bat'), trang = document.getElementById('trang'),
+      tt = document.getElementById('tt');
+if (!SR) { tt.textContent = 'Trình duyệt không hỗ trợ. Hãy dùng Chrome hoặc Edge.'; bat.disabled = true; }
+
+let nhanDang, chay = false, vanBan = localStorage.getItem('vb') || '', tam = '';
+
+function hienThi() {
+  trang.innerHTML = '';
+  vanBan.split('\n').filter(Boolean).forEach(d => {
+    const m = d.match(/^\[(.*?)\] (.*)$/);
+    const p = document.createElement('div');
+    p.innerHTML = m ? `<span class="gio">${m[1]}</span>${m[2]}` : d;
+    trang.appendChild(p);
+  });
+  if (tam) { const p = document.createElement('div'); p.className = 'tam'; p.textContent = tam; trang.appendChild(p); }
+  window.scrollTo(0, document.body.scrollHeight);
+}
+
+function khoiTao() {
+  nhanDang = new SR();
+  nhanDang.lang = 'vi-VN';
+  nhanDang.continuous = true;
+  nhanDang.interimResults = true;
+  nhanDang.onresult = e => {
+    tam = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const t = e.results[i][0].transcript.trim();
+      if (e.results[i].isFinal) {
+        const gio = new Date().toLocaleTimeString('vi-VN', {hour:'2-digit', minute:'2-digit'});
+        vanBan += `[${gio}] ${t}\n`;
+        localStorage.setItem('vb', vanBan);
+      } else tam += t + ' ';
+    }
+    hienThi();
+  };
+  // Chrome tự ngắt sau một lúc im lặng: tự bật lại để không mất lời
+  nhanDang.onend = () => { if (chay) try { nhanDang.start(); } catch (e) {} };
+  nhanDang.onerror = e => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      chay = false; capNhat();
+      tt.textContent = location.protocol === 'file:'
+        ? 'LỖI: đang mở bằng file:///. Hãy mở qua http://localhost hoặc https (xem hướng dẫn).'
+        : 'LỖI: micro đang bị chặn. Bấm biểu tượng bên trái thanh địa chỉ → Micrô → Cho phép, rồi tải lại trang.';
+    } else if (e.error === 'audio-capture') {
+      chay = false; capNhat(); tt.textContent = 'LỖI: không tìm thấy micro. Kiểm tra micro đã cắm/bật chưa.';
+    } else if (e.error === 'network') {
+      tt.textContent = 'LỖI: cần có mạng Internet để nhận dạng giọng nói.';
+    }
+  };
+}
+
+function capNhat() {
+  bat.textContent = chay ? '⏹ Dừng' : '🎤 Bắt đầu';
+  bat.classList.toggle('dang', chay);
+}
+
+bat.onclick = () => {
+  if (!nhanDang) khoiTao();
+  chay = !chay;
+  if (chay) { try { nhanDang.start(); } catch (e) {} tt.textContent = 'Đang nghe...'; }
+  else { nhanDang.stop(); tam = ''; tt.textContent = 'Đã dừng.'; hienThi(); }
+  capNhat();
+};
+document.getElementById('chep').onclick = () => navigator.clipboard.writeText(vanBan).then(() => tt.textContent = 'Đã sao chép.');
+document.getElementById('tai').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([vanBan], {type: 'text/plain;charset=utf-8'}));
+  a.download = 'loi-lanh-dao-' + new Date().toISOString().slice(0, 10) + '.txt';
+  a.click();
+};
+document.getElementById('xoa').onclick = () => { if (confirm('Xóa toàn bộ nội dung?')) { vanBan = ''; localStorage.removeItem('vb'); hienThi(); } };
+hienThi();
+</script>
+</body>
+</html>
